@@ -5908,7 +5908,8 @@ function moPrint(){
   const graphHtml='<h2 class="mo-print-section">Monthly ordered value — graphical view</h2><div class="mo-print-graph">'+report.months.map(m=>'<div class="mo-graph-row"><span class="mo-graph-label">'+esc(m.name)+'</span><div class="mo-graph-track"><div class="mo-graph-bar" style="width:'+Math.max(0,Math.min(100,(Number(m.value)||0)/graphMax*100))+'%"></div></div><span class="mo-graph-value">'+esc(moValueText(m.value))+'</span></div>').join("")+'</div>';
   if(mode==="compare"){
     const compareYear=report.year||"2026";
-    const imported2025=moLoadImported2025();\n    const baseRows=imported2025.length?imported2025.map(t=>Object.assign({},t,{_moDate:moValidDate(t.pr_date),_moYear:"2025",_moMonth:Number(t.pr_date.slice(5,7))-1})):report.items.filter(t=>t._moDate&&t._moYear==="2025");
+    const imported2025=moLoadImported2025();
+    const baseRows=imported2025.length?imported2025.map(t=>Object.assign({},t,{_moDate:moValidDate(t.pr_date),_moYear:"2025",_moMonth:Number(t.pr_date.slice(5,7))-1})):report.items.filter(t=>t._moDate&&t._moYear==="2025");
     const compareRows=report.items.filter(t=>t._moDate&&t._moYear===compareYear);
     rows=compareRows;
     const baseMonths=MO_MONTHS.map((name,index)=>{const list=baseRows.filter(t=>t._moMonth===index);return {name,count:list.length,value:list.reduce((sum,t)=>sum+moMoney(t),0)};});
