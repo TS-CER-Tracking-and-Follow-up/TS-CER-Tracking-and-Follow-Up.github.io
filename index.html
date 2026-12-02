@@ -5807,6 +5807,7 @@ function moImport2025Workbook(file){
         const row=found.aoa[i]||[];
         const pr=String(row[found.col.pr]??"").trim(),date=moImportDate(row[found.col.date]);
         const rawValue=row[found.col.value];
+        if(rawValue===undefined||rawValue===null||String(rawValue).trim()==="")continue;
         const value=typeof rawValue==="number"?rawValue:Number(String(rawValue??"").replace(/[৳,\s]/g,""));
         if(!pr&&!date&&rawValue==="")continue;
         if(!pr||!date||!Number.isFinite(value))continue;
