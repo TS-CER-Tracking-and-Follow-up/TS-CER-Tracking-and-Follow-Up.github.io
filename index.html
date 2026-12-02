@@ -5821,26 +5821,19 @@ function renderMonthlyOrders(preserveYear){
   return {items,dated,missing,months,year,totalCount:dated.length,totalValue};
 }
 function moAmountInWords(amount){
-  const n=Math.round(Math.abs(Number(amount)||0));
+  const n=Math.floor(Math.abs(Number(amount)||0));
   const ones=["","One","Two","Three","Four","Five","Six","Seven","Eight","Nine","Ten","Eleven","Twelve","Thirteen","Fourteen","Fifteen","Sixteen","Seventeen","Eighteen","Nineteen"];
   const tens=["","","Twenty","Thirty","Forty","Fifty","Sixty","Seventy","Eighty","Ninety"];
-  const underThousand=value=>{
-    let out="";
-    if(value>=100){out+=ones[Math.floor(value/100)]+" Hundred";value%=100;if(value)out+=" ";}
-    if(value>=20){out+=tens[Math.floor(value/10)];if(value%10)out+=" "+ones[value%10];}
-    else if(value>0)out+=ones[value];
-    return out;
+  const words=value=>{
+    if(value<20)return ones[value];
+    return tens[Math.floor(value/10)]+(value%10?" "+ones[value%10]:"");
   };
-  if(!n)return "Zero Taka Only";
-  let value=n,parts=[];
-  const crore=Math.floor(value/10000000);value%=10000000;
-  const lakh=Math.floor(value/100000);value%=100000;
-  const thousand=Math.floor(value/1000);value%=1000;
-  if(crore)parts.push(underThousand(crore)+" Crore");
-  if(lakh)parts.push(underThousand(lakh)+" Lakh");
-  if(thousand)parts.push(underThousand(thousand)+" Thousand");
-  if(value)parts.push(underThousand(value));
-  return parts.join(" ")+" Taka Only";
+  const crore=Math.floor(n/10000000);
+  const lakh=Math.floor((n%10000000)/100000);
+  const parts=[];
+  if(crore)parts.push(words(crore)+" Crore");
+  if(lakh)parts.push(words(lakh)+" Lakh");
+  return parts.join(" ")||"—";
 }
 function moPrint(){
   if(!moGuard("print Monthly Ordered Items"))return;
@@ -5851,15 +5844,15 @@ function moPrint(){
   const graphHtml='<h2 class="mo-print-section">Monthly ordered value — graphical view</h2><div class="mo-print-graph">'+report.months.map(m=>'<div class="mo-graph-row"><span class="mo-graph-label">'+esc(m.name)+'</span><div class="mo-graph-track"><div class="mo-graph-bar" style="width:'+Math.max(0,Math.min(100,(Number(m.value)||0)/graphMax*100))+'%"></div></div><span class="mo-graph-value">'+esc(moValueText(m.value))+'</span></div>').join("")+'</div>';
   if(mode==="summary"){
     title="Monthly Ordered Items Summary — "+(report.year||"All years");
-    summaryHtml=graphHtml+'<table class="mo-summary-table"><thead><tr><th>Month</th><th>Ordered items</th><th>Total ordered value (BDT)</th></tr></thead><tbody>'+
-      report.months.map(m=>'<tr><td>'+m.name+' '+esc(report.year||"")+'</td><td>'+fmtNum(m.count)+'</td><td class="mo-money">'+esc(moValueText(m.value))+'</td></tr>').join("")+
-      '<tr class="mo-total"><th>Total for dated items</th><th>'+fmtNum(report.totalCount)+'</th><th class="mo-money">'+esc(moValueText(report.totalValue))+'</th></tr></tbody></table>';
+    summaryHtml=graphHtml+'<table class="mo-summary-table"><thead><tr><th>Month</th><th>Ordered items</th><th>Total ordered value (BDT)</th><th>Total ordered value (in words)</th></tr></thead><tbody>'+
+      report.months.map(m=>'<tr><td>'+m.name+' '+esc(report.year||"")+'</td><td>'+fmtNum(m.count)+'</td><td class="mo-money">'+esc(moValueText(m.value))+'</td><td>'+esc(moAmountInWords(m.value))+'</td></tr>').join("")+
+      '<tr class="mo-total"><th>Total for dated items</th><th>'+fmtNum(report.totalCount)+'</th><th class="mo-money">'+esc(moValueText(report.totalValue))+'</th><th>'+esc(moAmountInWords(report.totalValue))+'</th></tr></tbody></table>';
   }else{
     if(mode==="missing"){title="Date Missing — Ordered Items";rows=report.missing;}
     else if(mode==="year"){title="Ordered Items — "+(report.year||"All years");rows=report.dated;}
     else if(moSelectedMissing){title="Date Missing — Ordered Items";rows=report.missing;}
     else if(selected){title="Ordered Items — "+selected.name+" "+report.year;rows=selected.rows;}
-    else {title="Monthly Ordered Items Summary — "+(report.year||"All years");summaryHtml='<table><thead><tr><th>Month</th><th>Ordered items</th><th>Total ordered value (BDT)</th></tr></thead><tbody>'+report.months.map(m=>'<tr><td>'+m.name+' '+esc(report.year||"")+'</td><td>'+fmtNum(m.count)+'</td><td>'+esc(moValueText(m.value))+'</td></tr>').join("")+'</tbody></table>';}
+    else {title="Monthly Ordered Items Summary — "+(report.year||"All years");summaryHtml='<table><thead><tr><th>Month</th><th>Ordered items</th><th>Total ordered value (BDT)</th><th>Total ordered value (in words)</th></tr></thead><tbody>'+report.months.map(m=>'<tr><td>'+m.name+' '+esc(report.year||"")+'</td><td>'+fmtNum(m.count)+'</td><td>'+esc(moValueText(m.value))+'</td><td>'+esc(moAmountInWords(m.value))+'</td></tr>').join("")+'</tbody></table>';}
     if(rows.length){
       summaryHtml='<p><b>Ordered items:</b> '+fmtNum(rows.length)+' &nbsp; <b>Total ordered value:</b> '+esc(moValueText(rows.reduce((n,t)=>n+moMoney(t),0)))+'</p>'+
       '<h2 class="mo-print-section">Item and responsibility details</h2><table class="mo-item-table mo-item-core"><colgroup><col style="width:9%"><col style="width:9%"><col style="width:27%"><col style="width:19%"><col style="width:14%"><col style="width:10%"><col style="width:12%"></colgroup><thead><tr><th>PR No.</th><th>PR Date</th><th>Item details</th><th>Responsible Person</th><th>Department</th><th>Plant</th><th>Quantity</th></tr></thead><tbody>'+
