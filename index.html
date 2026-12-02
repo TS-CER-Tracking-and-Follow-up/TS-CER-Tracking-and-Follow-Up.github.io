@@ -848,7 +848,7 @@ tbody tr.task-row:last-child{border-bottom:none}
   <!-- Monthly Ordered Items dashboard -->
   <section class="mo-panel" id="monthlyOrdersPanel" hidden>
     <div class="mo-head"><div><div class="mo-eyebrow">PROCUREMENT ANALYTICS</div><h2>Monthly Ordered Items</h2><p>Items count as ordered as soon as a PR number is entered. Month is determined only by PR Date.</p></div>
-      <div class="mo-controls"><label for="moYear">PR year</label><select id="moYear" aria-label="Filter by PR year"></select><label for="moPrintMode">Print</label><select id="moPrintMode" aria-label="Choose what to print"><option value="selected">Selected month details</option><option value="summary">All months summary</option><option value="year">Full year item details</option><option value="missing">Date Missing items</option></select><button class="btn ghost sm" id="moPrint" type="button">Print / PDF</button><button class="btn ghost sm" id="moClose" type="button">Close</button></div>
+      <div class="mo-controls"><label for="moYear">PR year</label><select id="moYear" aria-label="Filter by PR year"></select><label for="moPrintMode">Print</label><select id="moPrintMode" aria-label="Choose what to print"><option value="selected">Selected month details</option><option value="summary">All months summary</option><option value="compare">2025 vs selected year comparison</option><option value="year">Full year item details</option><option value="missing">Date Missing items</option></select><button class="btn ghost sm" id="moPrint" type="button">Print / PDF</button><button class="btn ghost sm" id="moClose" type="button">Close</button></div>
     </div>
     <div class="mo-kpis" id="moKpis"></div>
     <div class="mo-charts mo-dashboard-grid"><div class="mo-card mo-value-card"><div class="mo-card-title"><span>Monthly ordered value</span><small>BDT · click a month to see its summary and items</small></div><div class="mo-chart" id="moValueChart"></div></div><div class="mo-selected-summary" id="moSelectedSummary"></div></div>
@@ -5845,7 +5845,26 @@ function moPrint(){
   const selected=report.months.find(m=>m.index===Number(moSelectedMonth));
   const graphMax=Math.max(1,...report.months.map(m=>Number(m.value)||0));
   const graphHtml='<h2 class="mo-print-section">Monthly ordered value — graphical view</h2><div class="mo-print-graph">'+report.months.map(m=>'<div class="mo-graph-row"><span class="mo-graph-label">'+esc(m.name)+'</span><div class="mo-graph-track"><div class="mo-graph-bar" style="width:'+Math.max(0,Math.min(100,(Number(m.value)||0)/graphMax*100))+'%"></div></div><span class="mo-graph-value">'+esc(moValueText(m.value))+'</span></div>').join("")+'</div>';
-  if(mode==="summary"){
+  if(mode==="compare"){
+    const compareYear=report.year||"2026";
+    const baseRows=report.items.filter(t=>t._moDate&&t._moYear==="2025");
+    const compareRows=report.items.filter(t=>t._moDate&&t._moYear===compareYear);
+    rows=compareRows;
+    const baseMonths=MO_MONTHS.map((name,index)=>{const list=baseRows.filter(t=>t._moMonth===index);return {name,count:list.length,value:list.reduce((sum,t)=>sum+moMoney(t),0)};});
+    const compareMonths=MO_MONTHS.map((name,index)=>{const list=compareRows.filter(t=>t._moMonth===index);return {name,count:list.length,value:list.reduce((sum,t)=>sum+moMoney(t),0)};});
+    const baseTotal=baseRows.reduce((sum,t)=>sum+moMoney(t),0),compareTotal=compareRows.reduce((sum,t)=>sum+moMoney(t),0);
+    const changeText=(base,current)=>{
+      if(!base&&!current)return "—";
+      if(!base)return "New";
+      const pct=((current-base)/base)*100;
+      return (pct>0?"+":"")+pct.toFixed(1)+"%";
+    };
+    title="Monthly Procurement Comparison — 2025 vs "+compareYear;
+    summaryHtml='<p><b>Comparison:</b> 2025 actual vs '+esc(compareYear)+' actual · based on PR Date and Ordered Value (BDT).</p>'+
+      '<table class="mo-summary-table"><thead><tr><th>Month</th><th>2025 Items</th><th>2025 Value (BDT)</th><th>'+esc(compareYear)+' Items</th><th>'+esc(compareYear)+' Value (BDT)</th><th>Value Change</th></tr></thead><tbody>'+
+      baseMonths.map((m,index)=>{const current=compareMonths[index];return '<tr><td>'+m.name+'</td><td>'+fmtNum(m.count)+'</td><td class="mo-money">'+esc(moValueText(m.value))+'</td><td>'+fmtNum(current.count)+'</td><td class="mo-money">'+esc(moValueText(current.value))+'</td><td>'+changeText(m.value,current.value)+'</td></tr>';}).join("")+
+      '<tr class="mo-total"><th>Total</th><th>'+fmtNum(baseRows.length)+'</th><th class="mo-money">'+esc(moValueText(baseTotal))+'</th><th>'+fmtNum(compareRows.length)+'</th><th class="mo-money">'+esc(moValueText(compareTotal))+'</th><th>'+changeText(baseTotal,compareTotal)+'</th></tr></tbody></table>';
+  }else if(mode==="summary"){
     title="Monthly Ordered Items Summary — "+(report.year||"All years");
     summaryHtml=graphHtml+'<table class="mo-summary-table"><thead><tr><th>Month</th><th>Ordered items</th><th>Total ordered value (BDT)</th><th>Total ordered value (in words)</th></tr></thead><tbody>'+
       report.months.map(m=>'<tr><td>'+m.name+' '+esc(report.year||"")+'</td><td>'+fmtNum(m.count)+'</td><td class="mo-money">'+esc(moValueText(m.value))+'</td><td>'+esc(moAmountInWords(m.value))+'</td></tr>').join("")+
@@ -5864,7 +5883,7 @@ function moPrint(){
       rows.map(t=>'<tr><td>'+esc(t.pr||"—")+'</td><td class="mo-money">'+esc(moValueText(Number(t.init_bdt)||0))+'</td><td class="mo-money">'+esc(moValueText(moMoney(t)))+'</td><td>'+esc(t.manufacturer||t.agent||"—")+'</td><td>'+esc(t.po||"—")+'</td></tr>').join("")+'</tbody></table>';
     }
   }
-  const metricRows=mode==="summary"?report.dated:rows;
+  const metricRows=(mode==="summary"||mode==="compare")?report.dated:rows;
   const metricCount=metricRows.length;
   const metricValue=metricRows.reduce((n,t)=>n+moMoney(t),0);
   const metricSuppliers=new Set(metricRows.map(t=>String(t.manufacturer||t.agent||"").trim()).filter(Boolean)).size;
