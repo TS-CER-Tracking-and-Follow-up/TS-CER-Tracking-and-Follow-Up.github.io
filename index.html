@@ -902,7 +902,7 @@ tbody tr.task-row:last-child{border-bottom:none}
         <select id="plantFilter" title="Filter by plant"><option value="">All plants</option><option>Zirabo</option><option>Dhamrai</option><option>(blank)</option></select>
       </div>
       <div class="ctl">
-        <select id="ownerFilter" title="Filter by responsible person"><option value="">All owners</option></select>
+        <select id="ownerFilter" title="Filter by Responsible Person"><option value="">All Responsible Persons</option></select>
       </div>
       <!-- v21: the sorting dropdown that used to sit here was removed at the
            owner's request. Search, Stage filter, Plant filter and Owner filter
@@ -3493,7 +3493,12 @@ function filtered(){
   }
   if(filter.stage) list = list.filter(t=>t.stage===filter.stage);
   if(filter.plant){ list = list.filter(t=> filter.plant==="(blank)" ? !t.plant : t.plant===filter.plant); }
-  if(filter.owner) list = list.filter(t=>t.owner===filter.owner);
+  if(filter.owner){
+    const selectedOwner = String(filter.owner).trim().toLowerCase();
+    list = list.filter(t =>
+      responsiblePersonValue(t).toLowerCase() === selectedOwner
+    );
+  }
   if(filter.pf === "Overdue") list = list.filter(t=>{ const d=daysFrom(t.target); return t.stage!=="Delivered" && t.stage!=="Cancelled" && d!==null && d<0; });
   if(filter.pf === "Delivered") list = list.filter(t=>t.stage==="Delivered");
   const k = DEFAULT_ORDER.key, d = DEFAULT_ORDER.dir==="asc"?1:-1;
@@ -4606,11 +4611,30 @@ async function runRelease(id, kind){
 }
 
 /* ---------- filter controls ---------- */
+function responsiblePersonValue(t){
+  return String(
+    t?.owner ??
+    t?.responsible_person ??
+    t?.responsible ??
+    t?.responsibility ??
+    ""
+  ).trim();
+}
+
 function initFilters(){
   const stageSel = $("#stageFilter");
   stageSel.innerHTML = `<option value="">All stages</option>` + STAGES.map(s=>`<option>${s}</option>`).join("");
-  const owners = [...new Set(tasks.map(t=>t.owner).filter(Boolean))].sort();
-  $("#ownerFilter").innerHTML = `<option value="">All owners</option>` + owners.map(o=>`<option>${esc(o)}</option>`).join("");
+
+  // Build the Responsible Person list from the actual record values.
+  // Trim whitespace and collapse duplicate names so the dropdown is reliable
+  // even when imported Excel data contains slightly inconsistent spacing.
+  const owners = [...new Set(
+    tasks.map(t=>responsiblePersonValue(t)).filter(Boolean)
+  )].sort((a,b)=>a.localeCompare(b));
+
+  $("#ownerFilter").innerHTML =
+    `<option value="">All Responsible Persons</option>` +
+    owners.map(o=>`<option value="${esc(o)}">${esc(o)}</option>`).join("");
   const chips = document.querySelectorAll(".chips .chip");
   chips.forEach(c=>c.addEventListener("click",()=>{
     const pf = c.dataset.pf;
