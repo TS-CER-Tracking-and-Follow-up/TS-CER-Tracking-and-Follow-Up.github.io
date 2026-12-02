@@ -746,6 +746,8 @@ tbody tr.task-row:last-child{border-bottom:none}
 .dm-tag-upd{background:rgba(245,158,11,.16);color:#f59e0b;border:1px solid rgba(245,158,11,.35)}
 
 /* Monthly Ordered Items dashboard */
+.mo-import-status{font-size:11px;color:#93c5fd;margin-top:-8px}.mo-import-status.error{color:#fca5a5}
+
 .mo-selected-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.mo-selected-summary:empty{display:none}.mo-selected-kpi{border:1px solid var(--line);border-radius:12px;padding:12px;background:rgba(15,23,42,.55)}.mo-selected-kpi span{display:block;color:var(--mut);font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.06em}.mo-selected-kpi b{display:block;font-size:19px;margin-top:5px;color:var(--txt)}
 .mo-panel{display:flex;flex-direction:column;background:linear-gradient(145deg,rgba(20,34,56,.98),rgba(16,25,42,.98));border:1px solid rgba(96,165,250,.22);border-radius:18px;padding:20px;box-shadow:0 18px 48px rgba(0,0,0,.22);gap:16px}
 .mo-panel[hidden]{display:none!important}.mo-head{display:flex;align-items:flex-start;justify-content:space-between;gap:18px;flex-wrap:wrap}
@@ -848,9 +850,9 @@ tbody tr.task-row:last-child{border-bottom:none}
   <!-- Monthly Ordered Items dashboard -->
   <section class="mo-panel" id="monthlyOrdersPanel" hidden>
     <div class="mo-head"><div><div class="mo-eyebrow">PROCUREMENT ANALYTICS</div><h2>Monthly Ordered Items</h2><p>Items count as ordered as soon as a PR number is entered. Month is determined only by PR Date.</p></div>
-      <div class="mo-controls"><label for="moYear">PR year</label><select id="moYear" aria-label="Filter by PR year"></select><label for="moPrintMode">Print</label><select id="moPrintMode" aria-label="Choose what to print"><option value="selected">Selected month details</option><option value="summary">All months summary</option><option value="compare">2025 vs selected year comparison</option><option value="year">Full year item details</option><option value="missing">Date Missing items</option></select><button class="btn ghost sm" id="moPrint" type="button">Print / PDF</button><button class="btn ghost sm" id="moClose" type="button">Close</button></div>
+      <div class="mo-controls"><label for="moYear">PR year</label><select id="moYear" aria-label="Filter by PR year"></select><button class="btn ghost sm" id="moImport2025Btn" type="button">Import 2025 Data</button><input id="moImport2025File" type="file" accept=".xlsx,.xls,.csv" hidden><label for="moPrintMode">Print</label><select id="moPrintMode" aria-label="Choose what to print"><option value="selected">Selected month details</option><option value="summary">All months summary</option><option value="compare">2025 vs selected year comparison</option><option value="year">Full year item details</option><option value="missing">Date Missing items</option></select><button class="btn ghost sm" id="moPrint" type="button">Print / PDF</button><button class="btn ghost sm" id="moClose" type="button">Close</button></div>
     </div>
-    <div class="mo-kpis" id="moKpis"></div>
+    <div class="mo-import-status" id="moImport2025Status" role="status" aria-live="polite"></div><div class="mo-kpis" id="moKpis"></div>
     <div class="mo-charts mo-dashboard-grid"><div class="mo-card mo-value-card"><div class="mo-card-title"><span>Monthly ordered value</span><small>BDT · click a month to see its summary and items</small></div><div class="mo-chart" id="moValueChart"></div></div><div class="mo-selected-summary" id="moSelectedSummary"></div></div>
     <div class="mo-card mo-month-card"><div class="mo-card-title"><span id="moDetailTitle">Monthly item details</span><small id="moDetailSub">Choose a month above</small></div><div class="mo-table-wrap"><table class="mo-table"><thead><tr><th>PR No.</th><th>PR Date</th><th>Item details</th><th>Quantity</th><th>Initial quoted value (BDT)</th><th>Ordered value (BDT)</th><th>Reduction %</th><th class="mo-expand-head">Details</th></tr></thead><tbody id="moDetailBody"></tbody></table></div><div class="mo-empty" id="moEmpty" hidden>Select a month to view its ordered items.</div></div>
     <div class="mo-missing" id="moMissing"><div><b>Date Missing</b><p>Items with a PR number but no valid PR date are not assigned to any month.</p></div><button class="btn ghost sm" id="moMissingBtn" type="button">View items <span id="moMissingCount">0</span></button></div>
@@ -5761,6 +5763,65 @@ function moValidDate(value){
 }
 function moItems(){return tasks.filter(t=>String(t.pr||"").trim()).map(t=>{const date=moValidDate(t.pr_date);return Object.assign({},t,{_moDate:date,_moYear:date?date.slice(0,4):"",_moMonth:date?Number(date.slice(5,7))-1:-1});});}
 function moMoney(t){return Number(t.ov_bdt)||0;}
+const MO_COMPARE_2025_KEY="tsd_mo_compare_2025_v1";
+function moLoadImported2025(){try{const data=JSON.parse(localStorage.getItem(MO_COMPARE_2025_KEY)||"[]");return Array.isArray(data)?data:[];}catch(e){return [];}}
+function moSetImportStatus(message,isError){const el=$("#moImport2025Status");if(el){el.textContent=message||"";el.classList.toggle("error",!!isError);}}
+function moImportDate(value){
+  if(value instanceof Date&&!isNaN(value)){return value.getFullYear()+"-"+String(value.getMonth()+1).padStart(2,"0")+"-"+String(value.getDate()).padStart(2,"0");}
+  if(typeof value==="number"&&value>0&&window.XLSX){const p=XLSX.SSF.parse_date_code(value);if(p)return p.y+"-"+String(p.m).padStart(2,"0")+"-"+String(p.d).padStart(2,"0");}
+  const v=String(value??"").trim();if(!v)return "";
+  if(/^\d{4}-\d{1,2}-\d{1,2}$/.test(v)){const a=v.split("-");return a[0]+"-"+a[1].padStart(2,"0")+"-"+a[2].padStart(2,"0");}
+  const m=v.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})$/);
+  if(m){const a=Number(m[1]),b=Number(m[2]),y=m[3];const month=a>12?b:a,day=a>12?a:b;if(month>=1&&month<=12&&day>=1&&day<=31)return y+"-"+String(month).padStart(2,"0")+"-"+String(day).padStart(2,"0");}
+  const d=new Date(v);return isNaN(d)?"":d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
+}
+function moImport2025Workbook(file){
+  if(!file)return;
+  if(typeof XLSX==="undefined"){moSetImportStatus("Excel reader is unavailable. Refresh the page and try again.",true);return;}
+  if(!/\.(xlsx|xls|csv)$/i.test(file.name)){moSetImportStatus("Choose an Excel (.xlsx/.xls) or CSV file.",true);return;}
+  const reader=new FileReader();
+  reader.onerror=()=>moSetImportStatus("Could not read the selected file.",true);
+  reader.onload=e=>{
+    try{
+      const wb=XLSX.read(new Uint8Array(e.target.result),{type:"array",cellDates:true});
+      let found=null;
+      const norm=v=>String(v??"").toLowerCase().replace(/[^a-z0-9]+/g," ").trim();
+      const aliases={
+        pr:["pr no","pr number","pr","purchase requisition no","purchase requisition number","requisition no"],
+        date:["pr date","purchase requisition date","requisition date","date"],
+        value:["ordered value bdt","ordered value","order value bdt","order value","total ordered value bdt","total ordered value","final value bdt","amount bdt","amount"],
+        item:["item details","item name","item description","description","equipment name"]
+      };
+      for(const sheetName of wb.SheetNames){
+        const aoa=XLSX.utils.sheet_to_json(wb.Sheets[sheetName],{header:1,raw:true,defval:""});
+        for(let h=0;h<Math.min(aoa.length,20);h++){
+          const headers=(aoa[h]||[]).map(norm),col={};
+          for(const key of Object.keys(aliases))col[key]=headers.findIndex(x=>aliases[key].includes(x));
+          if(col.pr>=0&&col.date>=0&&col.value>=0){found={aoa,h,col,sheetName};break;}
+        }
+        if(found)break;
+      }
+      if(!found)throw new Error("Required columns not found. Include PR No., PR Date and Ordered Value (BDT) in one sheet.");
+      const imported=[];
+      for(let i=found.h+1;i<found.aoa.length;i++){
+        const row=found.aoa[i]||[];
+        const pr=String(row[found.col.pr]??"").trim(),date=moImportDate(row[found.col.date]);
+        const rawValue=row[found.col.value];
+        const value=typeof rawValue==="number"?rawValue:Number(String(rawValue??"").replace(/[৳,\s]/g,""));
+        if(!pr&&!date&&rawValue==="")continue;
+        if(!pr||!date||!Number.isFinite(value))continue;
+        if(date.slice(0,4)!=="2025")continue;
+        imported.push({pr,pr_date:date,ov_bdt:value,item:found.col.item>=0?String(row[found.col.item]??"").trim():""});
+      }
+      if(!imported.length)throw new Error("No valid 2025 records found. Check that PR No., PR Date and Ordered Value are filled and PR dates are in 2025.");
+      try{localStorage.setItem(MO_COMPARE_2025_KEY,JSON.stringify(imported));}
+      catch(storageError){throw new Error("The browser could not save this file's data. Try a smaller Excel file or clear browser storage.");}
+      moSetImportStatus("Loaded "+fmtNum(imported.length)+" 2025 records from "+file.name+". They are saved in this browser and used for comparison only.");
+      toast("2025 comparison data imported successfully.");
+    }catch(err){moSetImportStatus(err.message||"Could not import this workbook.",true);toast("2025 import failed. Check the import message.");}
+  };
+  reader.readAsArrayBuffer(file);
+}
 function moReductionPercent(t){const initial=Number(t.init_bdt)||0,ordered=Number(t.ov_bdt)||0;if(initial<=0)return "—";return (((initial-ordered)/initial)*100).toFixed(1)+"%";}
 function moValueText(n){return "৳ "+fmtNum(Number(n)||0);}
 function moRenderDetail(items,title,subtitle){
@@ -5847,7 +5908,7 @@ function moPrint(){
   const graphHtml='<h2 class="mo-print-section">Monthly ordered value — graphical view</h2><div class="mo-print-graph">'+report.months.map(m=>'<div class="mo-graph-row"><span class="mo-graph-label">'+esc(m.name)+'</span><div class="mo-graph-track"><div class="mo-graph-bar" style="width:'+Math.max(0,Math.min(100,(Number(m.value)||0)/graphMax*100))+'%"></div></div><span class="mo-graph-value">'+esc(moValueText(m.value))+'</span></div>').join("")+'</div>';
   if(mode==="compare"){
     const compareYear=report.year||"2026";
-    const baseRows=report.items.filter(t=>t._moDate&&t._moYear==="2025");
+    const imported2025=moLoadImported2025();\n    const baseRows=imported2025.length?imported2025.map(t=>Object.assign({},t,{_moDate:moValidDate(t.pr_date),_moYear:"2025",_moMonth:Number(t.pr_date.slice(5,7))-1})):report.items.filter(t=>t._moDate&&t._moYear==="2025");
     const compareRows=report.items.filter(t=>t._moDate&&t._moYear===compareYear);
     rows=compareRows;
     const baseMonths=MO_MONTHS.map((name,index)=>{const list=baseRows.filter(t=>t._moMonth===index);return {name,count:list.length,value:list.reduce((sum,t)=>sum+moMoney(t),0)};});
@@ -6012,6 +6073,9 @@ $("#moClose").addEventListener("click",()=>{$("#monthlyOrdersPanel").hidden=true
 $("#moYear").addEventListener("change",()=>{moSelectedMonth="";moSelectedMissing=false;renderMonthlyOrders(false);});
 $("#moMissingBtn").addEventListener("click",()=>{if(!moGuard("view Date Missing items"))return;moSelectedMissing=true;moSelectedMonth="";renderMonthlyOrders(true);$("#moDetailTitle").scrollIntoView({behavior:"smooth",block:"nearest"});});
 $("#moPrint").addEventListener("click",moPrint);
+$("#moImport2025Btn").addEventListener("click",()=>$("#moImport2025File").click());
+$("#moImport2025File").addEventListener("change",e=>{const file=e.target.files&&e.target.files[0];if(file)moImport2025Workbook(file);e.target.value="";});
+(function(){const imported=moLoadImported2025();if(imported.length)moSetImportStatus(fmtNum(imported.length)+" imported 2025 records are saved in this browser and ready for comparison.");})();
 /* 3-dot menu: "Import Data from Excel" — the original 30-column CER workbook. */
 $("#cerImportFile").addEventListener("change", e=>{
   const f = e.target.files && e.target.files[0];
