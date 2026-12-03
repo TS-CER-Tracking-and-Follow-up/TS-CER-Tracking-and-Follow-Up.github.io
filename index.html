@@ -5761,7 +5761,14 @@ function moValidDate(value){
   if(isNaN(d)||d.getFullYear()!==Number(v.slice(0,4))||d.getMonth()+1!==Number(v.slice(5,7))||d.getDate()!==Number(v.slice(8,10))) return "";
   return v;
 }
-function moItems(){return tasks.filter(t=>String(t.pr||"").trim()).map(t=>{const date=moValidDate(t.pr_date);return Object.assign({},t,{_moDate:date,_moYear:date?date.slice(0,4):"",_moMonth:date?Number(date.slice(5,7))-1:-1});});}
+function moItems(){
+  const live=tasks.filter(t=>String(t.pr||"").trim()).map(t=>{const date=moValidDate(t.pr_date);return Object.assign({},t,{_moDate:date,_moYear:date?date.slice(0,4):"",_moMonth:date?Number(date.slice(5,7))-1:-1});});
+  const imported=moLoadImported2025().map(t=>{const date=moValidDate(t.pr_date);return Object.assign({},t,{_moDate:date,_moYear:"2025",_moMonth:date?Number(date.slice(5,7))-1:-1,_moImported:true});});
+  // Imported 2025 rows are shown in Monthly Ordered Items as well as in the comparison print.
+  // Avoid duplicate PRs when the same 2025 record already exists in the main tracker.
+  const live2025=new Set(live.filter(t=>t._moYear==="2025").map(t=>String(t.pr||"").trim()));
+  return live.concat(imported.filter(t=>!live2025.has(String(t.pr||"").trim())));
+}
 function moMoney(t){return Number(t.ov_bdt)||0;}
 const MO_COMPARE_2025_KEY="tsd_mo_compare_2025_v1";
 function moLoadImported2025(){try{const data=JSON.parse(localStorage.getItem(MO_COMPARE_2025_KEY)||"[]");return Array.isArray(data)?data:[];}catch(e){return [];}}
