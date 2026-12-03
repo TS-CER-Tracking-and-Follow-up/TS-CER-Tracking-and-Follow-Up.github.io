@@ -850,7 +850,7 @@ tbody tr.task-row:last-child{border-bottom:none}
   <!-- Monthly Ordered Items dashboard -->
   <section class="mo-panel" id="monthlyOrdersPanel" hidden>
     <div class="mo-head"><div><div class="mo-eyebrow">PROCUREMENT ANALYTICS</div><h2>Monthly Ordered Items</h2><p>Items count as ordered as soon as a PR number is entered. Month is determined only by PR Date.</p></div>
-      <div class="mo-controls"><label for="moYear">PR year</label><select id="moYear" aria-label="Filter by PR year"></select><button class="btn ghost sm" id="moImport2025Btn" type="button">Import 2025 Data</button><input id="moImport2025File" type="file" accept=".xlsx,.xls,.csv" hidden><label for="moPrintMode">Print</label><select id="moPrintMode" aria-label="Choose what to print"><option value="selected">Selected month details</option><option value="summary">All months summary</option><option value="compare">2025 vs selected year comparison</option><option value="year">Full year item details</option><option value="missing">Date Missing items</option></select><button class="btn ghost sm" id="moPrint" type="button">Print / PDF</button><button class="btn ghost sm" id="moClose" type="button">Close</button></div>
+      <div class="mo-controls"><label for="moYear">PR year</label><select id="moYear" aria-label="Filter by PR year"></select><button class="btn ghost sm" id="moImport2025Btn" type="button">Import 2025 Data</button><input id="moImport2025File" type="file" accept=".xlsx,.xls,.csv,.txt,.tsv" hidden><label for="moPrintMode">Print</label><select id="moPrintMode" aria-label="Choose what to print"><option value="selected">Selected month details</option><option value="summary">All months summary</option><option value="compare">2025 vs selected year comparison</option><option value="year">Full year item details</option><option value="missing">Date Missing items</option></select><button class="btn ghost sm" id="moPrint" type="button">Print / PDF</button><button class="btn ghost sm" id="moClose" type="button">Close</button></div>
     </div>
     <div class="mo-import-status" id="moImport2025Status" role="status" aria-live="polite"></div><div class="mo-kpis" id="moKpis"></div>
     <div class="mo-charts mo-dashboard-grid"><div class="mo-card mo-value-card"><div class="mo-card-title"><span>Monthly ordered value</span><small>BDT · click a month to see its summary and items</small></div><div class="mo-chart" id="moValueChart"></div></div><div class="mo-selected-summary" id="moSelectedSummary"></div></div>
@@ -5798,25 +5798,29 @@ function moImportDate(value){
 function moImport2025Workbook(file){
   if(!file)return;
   if(typeof XLSX==="undefined"){moSetImportStatus("Excel reader is unavailable. Refresh the page and try again.",true);return;}
-  if(!/\.(xlsx|xls|csv)$/i.test(file.name)){moSetImportStatus("Choose an Excel (.xlsx/.xls) or CSV file.",true);return;}
+  if(!/\.(xlsx|xls|csv|txt|tsv)$/i.test(file.name)){moSetImportStatus("Choose an Excel, CSV, TSV or tab-delimited TXT file.",true);return;}
   const reader=new FileReader();
   reader.onerror=()=>moSetImportStatus("Could not read the selected file.",true);
   reader.onload=e=>{
     try{
-      const wb=XLSX.read(new Uint8Array(e.target.result),{type:"array",cellDates:true});
+      const isText=/\.(txt|tsv)$/i.test(file.name);
+      const wb=isText?XLSX.read(String(e.target.result??""),{type:"string",FS:"\t",raw:true,cellDates:true}):XLSX.read(new Uint8Array(e.target.result),{type:"array",cellDates:true});
       let found=null;
       const norm=v=>String(v??"").toLowerCase().replace(/[^a-z0-9]+/g," ").trim();
       const aliases={
         pr:["pr no","pr number","pr","purchase requisition no","purchase requisition number","requisition no"],
         date:["pr date","purchase requisition date","requisition date","date"],
-        value:["ordered value bdt","ordered value","order value bdt","order value","total ordered value bdt","total ordered value","final value bdt","amount bdt","amount"],
+        value:["ordered value bdt","order value bdt","total ordered value bdt","final value bdt","amount bdt","ordered value","order value","total ordered value","amount"],
         item:["item details","item name","item description","description","equipment name"]
       };
       for(const sheetName of wb.SheetNames){
-        const aoa=XLSX.utils.sheet_to_json(wb.Sheets[sheetName],{header:1,raw:true,defval:""});
+        const rawAoa=XLSX.utils.sheet_to_json(wb.Sheets[sheetName],{header:1,raw:true,defval:""});
+        // The supplied tab-delimited export has a leading empty cell on data rows; remove it to align with the header.
+        const aoa=rawAoa.map((row,index)=>index>0&&row&&row.length>1&&String(row[0]??"").trim()===""?row.slice(1):row);
         for(let h=0;h<Math.min(aoa.length,20);h++){
           const headers=(aoa[h]||[]).map(norm),col={};
-          for(const key of Object.keys(aliases))col[key]=headers.findIndex(x=>aliases[key].includes(x));
+          // Prefer the most specific alias, especially Order Value (BDT) over Order Value.
+          for(const key of Object.keys(aliases)){col[key]=-1;for(const alias of aliases[key]){const idx=headers.indexOf(alias);if(idx>=0){col[key]=idx;break;}}}
           if(col.pr>=0&&col.date>=0&&col.value>=0){found={aoa,h,col,sheetName};break;}
         }
         if(found)break;
@@ -5842,7 +5846,7 @@ function moImport2025Workbook(file){
       toast("2025 comparison data imported successfully.");
     }catch(err){moSetImportStatus(err.message||"Could not import this workbook.",true);toast("2025 import failed. Check the import message.");}
   };
-  reader.readAsArrayBuffer(file);
+  if(/\.(txt|tsv)$/i.test(file.name))reader.readAsText(file,"UTF-8");else reader.readAsArrayBuffer(file);
 }
 function moReductionPercent(t){const initial=Number(t.init_bdt)||0,ordered=Number(t.ov_bdt)||0;if(initial<=0)return "—";return (((initial-ordered)/initial)*100).toFixed(1)+"%";}
 function moValueText(n){return "৳ "+fmtNum(Number(n)||0);}
