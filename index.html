@@ -5851,7 +5851,7 @@ function moImport2025Workbook(file){
       if(!imported.length)throw new Error("No 2025 PR records found. Each imported line needs a numeric PR number. Blank or invalid PR dates are placed under Date Missing.");
       try{localStorage.setItem(MO_COMPARE_2025_KEY,JSON.stringify(imported));}
       catch(storageError){throw new Error("The browser could not save this file's data. Try a smaller Excel file or clear browser storage.");}
-      moSetImportStatus("Loaded "+fmtNum(imported.length)+" 2025 PR line items from "+file.name+". "+fmtNum(missingDateCount)+" item(s) have no valid PR Date and appear under Date Missing; "+fmtNum(missingValueCount)+" item(s) have a blank or invalid Order Value (BDT) and count as zero value. Saved in this browser.");
+      moSetImportStatus("Loaded "+fmtNum(imported.length)+" 2025 PR line items from "+file.name+". Total Order Value (BDT): "+moValueText(imported.reduce((sum,t)=>sum+(Number(t.ov_bdt)||0),0))+". "+fmtNum(missingDateCount)+" item(s) have no valid PR Date and appear under Date Missing; "+fmtNum(missingValueCount)+" item(s) have a blank or invalid Order Value (BDT) and count as zero value. Saved in this browser.");
       renderMonthlyOrders(true);
       toast("2025 comparison data imported successfully.");
     }catch(err){moSetImportStatus(err.message||"Could not import this workbook.",true);toast("2025 import failed. Check the import message.");}
@@ -5901,8 +5901,9 @@ function renderMonthlyOrders(preserveYear){
   const year=preserveYear&&years.includes(old)?old:(years.includes(old)?old:(years[0]||""));yearSelect.value=year;
   const dated=items.filter(t=>t._moDate&&t._moYear===year),missing=items.filter(t=>!t._moDate);
   const months=MO_MONTHS.map((name,index)=>{const rows=dated.filter(t=>t._moMonth===index);return {name,index,rows,count:rows.length,value:rows.reduce((sum,t)=>sum+moMoney(t),0)};});
-  const totalValue=dated.reduce((sum,t)=>sum+moMoney(t),0);
-  const kpis=[{label:"Ordered items",value:fmtNum(dated.length),note:year?"PR date in "+year:"No dated PRs",accent:"rgba(34,211,238,.18)"},{label:"Total ordered value",value:moValueText(totalValue),note:"Sum of ordered value (BDT)",accent:"rgba(59,130,246,.2)"},{label:"Date Missing",value:fmtNum(missing.length),note:"PR number entered, PR date missing/invalid",accent:"rgba(245,158,11,.18)"}];
+  const undated2025=year==="2025"?items.filter(t=>!t._moDate&&t._moImported):[];
+  const totalValue=dated.reduce((sum,t)=>sum+moMoney(t),0)+undated2025.reduce((sum,t)=>sum+moMoney(t),0);
+  const kpis=[{label:"Ordered items",value:fmtNum(dated.length),note:year?"PR date in "+year:"No dated PRs",accent:"rgba(34,211,238,.18)"},{label:"Total ordered value",value:moValueText(totalValue),note:year==="2025"?"Includes 2025 records with missing PR dates":"Sum of dated records (BDT)",accent:"rgba(59,130,246,.2)"},{label:"Date Missing",value:fmtNum(missing.length),note:"PR number entered, PR date missing/invalid",accent:"rgba(245,158,11,.18)"}];
   $("#moKpis").innerHTML=kpis.map(k=>'<div class="mo-kpi" style="--mo-accent:'+k.accent+'"><div class="mo-kpi-label">'+k.label+'</div><div class="mo-kpi-value">'+k.value+'</div><div class="mo-kpi-note">'+k.note+"</div></div>").join("");
   moDrawChart("moValueChart",months,"value",v=>v>=10000000?"৳"+(v/10000000).toFixed(1)+"cr":v>=100000?"৳"+(v/100000).toFixed(1)+"L":v?"৳"+fmtNum(v):"৳0");
   const selected=months.find(m=>m.index===Number(moSelectedMonth));
@@ -5951,18 +5952,20 @@ function moRenderComparison(){
   const baseRows=(imported.length?imported:all.filter(t=>t._moYear==="2025")).map(t=>{const d=moValidDate(t.pr_date);return Object.assign({},t,{_moDate:d,_moYear:"2025",_moMonth:d?Number(d.slice(5,7))-1:-1});});
   // Date Missing items are shown separately and are not assigned to a comparison month.
   const baseDatedRows=baseRows.filter(t=>t._moDate);
+  const baseMissingRows=baseRows.filter(t=>!t._moDate);
+  const baseMissingTotal=baseMissingRows.reduce((n,t)=>n+moMoney(t),0);
   const currentRows=all.filter(t=>t._moDate&&t._moYear===compareYear);
   const baseMonths=MO_MONTHS.map((name,index)=>{const list=baseDatedRows.filter(t=>t._moMonth===index);return {name,count:list.length,value:list.reduce((n,t)=>n+moMoney(t),0)};});
   const currentMonths=MO_MONTHS.map((name,index)=>{const list=currentRows.filter(t=>t._moMonth===index);return {name,count:list.length,value:list.reduce((n,t)=>n+moMoney(t),0)};});
-  const baseTotal=baseDatedRows.reduce((n,t)=>n+moMoney(t),0),currentTotal=currentRows.reduce((n,t)=>n+moMoney(t),0);
+  const baseTotal=baseRows.reduce((n,t)=>n+moMoney(t),0),currentTotal=currentRows.reduce((n,t)=>n+moMoney(t),0);
   const pct=(base,current)=>base?((current-base)/base*100):null;
   const change=(base,current)=>{const p=pct(base,current);if(p===null)return current?"New":"—";return (p>0?"+":"")+p.toFixed(1)+"%";};
   const cls=(base,current)=>{const p=pct(base,current);return p===null?(current?"mo-positive":"mo-neutral"):(p>0?"mo-positive":p<0?"mo-negative":"mo-neutral");};
-  $("#moCompareSub").textContent="2025 actual vs "+compareYear+" actual · based on PR Date and Ordered Value";
+  $("#moCompareSub").textContent="2025 annual total includes Date Missing records; monthly values require PR Date. "+compareYear+" totals include dated PRs only.";
   $("#moCompareYearHead").textContent=compareYear+" Items";
   $("#moCompareValueHead").textContent=compareYear+" Value";
-  $("#moCompareKpis").innerHTML='<div class="mo-compare-kpi"><span>2025 Total (dated)</span><b>'+fmtNum(baseDatedRows.length)+' items · '+esc(moValueText(baseTotal))+'</b></div><div class="mo-compare-kpi"><span>'+esc(compareYear)+' Total</span><b>'+fmtNum(currentRows.length)+' items · '+esc(moValueText(currentTotal))+'</b></div><div class="mo-compare-kpi"><span>Value Change</span><b class="'+cls(baseTotal,currentTotal)+'">'+change(baseTotal,currentTotal)+'</b></div>';
-  $("#moCompareBody").innerHTML=baseMonths.map((m,i)=>{const cur=currentMonths[i];return '<tr><td><b>'+m.name+'</b></td><td>'+fmtNum(m.count)+'</td><td>'+esc(moValueText(m.value))+'</td><td>'+fmtNum(cur.count)+'</td><td>'+esc(moValueText(cur.value))+'</td><td class="'+cls(m.value,cur.value)+'">'+change(m.value,cur.value)+'</td></tr>';}).join("")+ '<tr class="mo-total"><td>Total</td><td>'+fmtNum(baseRows.length)+'</td><td>'+esc(moValueText(baseTotal))+'</td><td>'+fmtNum(currentRows.length)+'</td><td>'+esc(moValueText(currentTotal))+'</td><td class="'+cls(baseTotal,currentTotal)+'">'+change(baseTotal,currentTotal)+'</td></tr>';
+  $("#moCompareKpis").innerHTML='<div class="mo-compare-kpi"><span>2025 Total (all records)</span><b>'+fmtNum(baseRows.length)+' items · '+esc(moValueText(baseTotal))+'</b></div><div class="mo-compare-kpi"><span>'+esc(compareYear)+' Total</span><b>'+fmtNum(currentRows.length)+' items · '+esc(moValueText(currentTotal))+'</b></div><div class="mo-compare-kpi"><span>Value Change</span><b class="'+cls(baseTotal,currentTotal)+'">'+change(baseTotal,currentTotal)+'</b></div>';
+  $("#moCompareBody").innerHTML=baseMonths.map((m,i)=>{const cur=currentMonths[i];return '<tr><td><b>'+m.name+'</b></td><td>'+fmtNum(m.count)+'</td><td>'+esc(moValueText(m.value))+'</td><td>'+fmtNum(cur.count)+'</td><td>'+esc(moValueText(cur.value))+'</td><td class="'+cls(m.value,cur.value)+'">'+change(m.value,cur.value)+'</td></tr>';}).join("")+ '<tr class="mo-missing-row"><td><b>Date Missing</b></td><td>'+fmtNum(baseMissingRows.length)+'</td><td>'+esc(moValueText(baseMissingTotal))+'</td><td>—</td><td>—</td><td>Not assigned to a month</td></tr>'+ '<tr class="mo-total"><td>Total</td><td>'+fmtNum(baseRows.length)+'</td><td>'+esc(moValueText(baseTotal))+'</td><td>'+fmtNum(currentRows.length)+'</td><td>'+esc(moValueText(currentTotal))+'</td><td class="'+cls(baseTotal,currentTotal)+'">'+change(baseTotal,currentTotal)+'</td></tr>';
   if(yearSelect&&!yearSelect.dataset.bound){yearSelect.dataset.bound="1";yearSelect.addEventListener("change",()=>{const target=yearSelect.value;const moYear=$("#moYear");if(moYear&&[...moYear.options].some(o=>o.value===target)){moYear.value=target;moSelectedMonth="";moSelectedMissing=false;renderMonthlyOrders(true);}});}
 }
 function moPrint(){
@@ -5980,6 +5983,7 @@ function moPrint(){
     rows=compareRows;
     const baseMonths=MO_MONTHS.map((name,index)=>{const list=baseRows.filter(t=>t._moMonth===index);return {name,count:list.length,value:list.reduce((sum,t)=>sum+moMoney(t),0)};});
     const compareMonths=MO_MONTHS.map((name,index)=>{const list=compareRows.filter(t=>t._moMonth===index);return {name,count:list.length,value:list.reduce((sum,t)=>sum+moMoney(t),0)};});
+    const baseMissingRows=baseRows.filter(t=>!t._moDate),baseMissingTotal=baseMissingRows.reduce((sum,t)=>sum+moMoney(t),0);
     const baseTotal=baseRows.reduce((sum,t)=>sum+moMoney(t),0),compareTotal=compareRows.reduce((sum,t)=>sum+moMoney(t),0);
     const changeText=(base,current)=>{
       if(!base&&!current)return "—";
@@ -5991,6 +5995,7 @@ function moPrint(){
     summaryHtml='<p><b>Comparison:</b> 2025 actual vs '+esc(compareYear)+' actual · based on PR Date and Ordered Value (BDT).</p>'+
       '<table class="mo-summary-table"><thead><tr><th>Month</th><th>2025 Items</th><th>2025 Value (BDT)</th><th>'+esc(compareYear)+' Items</th><th>'+esc(compareYear)+' Value (BDT)</th><th>Value Change</th></tr></thead><tbody>'+
       baseMonths.map((m,index)=>{const current=compareMonths[index];return '<tr><td>'+m.name+'</td><td>'+fmtNum(m.count)+'</td><td class="mo-money">'+esc(moValueText(m.value))+'</td><td>'+fmtNum(current.count)+'</td><td class="mo-money">'+esc(moValueText(current.value))+'</td><td>'+changeText(m.value,current.value)+'</td></tr>';}).join("")+
+      '<tr class="mo-missing-row"><td>Date Missing</td><td>'+fmtNum(baseMissingRows.length)+'</td><td class="mo-money">'+esc(moValueText(baseMissingTotal))+'</td><td>—</td><td>—</td><td>Not assigned to a month</td></tr>'+
       '<tr class="mo-total"><th>Total</th><th>'+fmtNum(baseRows.length)+'</th><th class="mo-money">'+esc(moValueText(baseTotal))+'</th><th>'+fmtNum(compareRows.length)+'</th><th class="mo-money">'+esc(moValueText(compareTotal))+'</th><th>'+changeText(baseTotal,compareTotal)+'</th></tr></tbody></table>';
   }else if(mode==="summary"){
     title="Monthly Ordered Items Summary — "+(report.year||"All years");
