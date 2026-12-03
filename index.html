@@ -5838,7 +5838,7 @@ function moImport2025Workbook(file){
         if(date.slice(0,4)!=="2025")continue;
         imported.push({pr,pr_date:date,ov_bdt:value,item:found.col.item>=0?String(row[found.col.item]??"").trim():""});
       }
-      if(!imported.length)throw new Error("No valid 2025 records found. Check that PR No., PR Date and Ordered Value are filled and PR dates are in 2025.");
+      if(!imported.length)throw new Error("No valid 2025 rows found. Each row needs a PR number, a 2025 PR Date and a numeric Order Value (BDT).");
       try{localStorage.setItem(MO_COMPARE_2025_KEY,JSON.stringify(imported));}
       catch(storageError){throw new Error("The browser could not save this file's data. Try a smaller Excel file or clear browser storage.");}
       moSetImportStatus("Loaded "+fmtNum(imported.length)+" 2025 records from "+file.name+". They are saved in this browser and used for comparison.");
