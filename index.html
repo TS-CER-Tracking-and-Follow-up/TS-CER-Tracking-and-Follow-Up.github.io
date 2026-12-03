@@ -5779,8 +5779,10 @@ function moItems(){
   const imported=moLoadImported2025().map(t=>{const date=moValidDate(t.pr_date);return Object.assign({},t,{_moDate:date,_moYear:"2025",_moMonth:date?Number(date.slice(5,7))-1:-1,_moImported:true});});
   // Imported 2025 rows are shown in Monthly Ordered Items as well as in the comparison print.
   // Avoid duplicate PRs when the same 2025 record already exists in the main tracker.
-  const live2025=new Set(live.filter(t=>t._moYear==="2025").map(t=>String(t.pr||"").trim()));
-  return live.concat(imported.filter(t=>!live2025.has(String(t.pr||"").trim())));
+  // Match imported lines by PR + item, not PR alone: one PR can contain multiple items.
+  const rowKey=t=>String(t.pr||"").trim()+"|"+String(t.cer||t.item||"").trim().toLowerCase();
+  const live2025=new Set(live.filter(t=>t._moYear==="2025").map(rowKey));
+  return live.concat(imported.filter(t=>!live2025.has(rowKey(t))));
 }
 function moMoney(t){return Number(t.ov_bdt)||0;}
 const MO_COMPARE_2025_KEY="tsd_mo_compare_2025_v1";
@@ -5827,21 +5829,27 @@ function moImport2025Workbook(file){
       }
       if(!found)throw new Error("Required columns not found. Include PR No., PR Date and Ordered Value (BDT) in one sheet.");
       const imported=[];
+      let missingValueCount=0;
       for(let i=found.h+1;i<found.aoa.length;i++){
         const row=found.aoa[i]||[];
         const pr=String(row[found.col.pr]??"").trim(),date=moImportDate(row[found.col.date]);
+        // Count each actual PR line item even when its BDT amount is blank or an Excel error.
+        // PR numbers in this dataset are numeric; status text such as "Done" is not a PR number.
+        if(!/^\d+$/.test(pr)||!date||date.slice(0,4)!=="2025")continue;
         const rawValue=row[found.col.value];
-        if(rawValue===undefined||rawValue===null||String(rawValue).trim()==="")continue;
-        const value=typeof rawValue==="number"?rawValue:Number(String(rawValue??"").replace(/[৳,\s]/g,""));
-        if(!pr&&!date&&rawValue==="")continue;
-        if(!pr||!date||!Number.isFinite(value))continue;
-        if(date.slice(0,4)!=="2025")continue;
-        imported.push({pr,pr_date:date,ov_bdt:value,item:found.col.item>=0?String(row[found.col.item]??"").trim():""});
+        const parsedValue=typeof rawValue==="number"?rawValue:Number(String(rawValue??"").replace(/[৳,\s]/g,""));
+        const hasValue=rawValue!==undefined&&rawValue!==null&&String(rawValue).trim()!==""&&Number.isFinite(parsedValue);
+        if(!hasValue)missingValueCount++;
+        imported.push({
+          pr,pr_date:date,ov_bdt:hasValue?parsedValue:0,
+          ov_bdt_missing:!hasValue,
+          item:found.col.item>=0?String(row[found.col.item]??"").trim():""
+        });
       }
-      if(!imported.length)throw new Error("No valid 2025 rows found. Each row needs a PR number, a 2025 PR Date and a numeric Order Value (BDT).");
+      if(!imported.length)throw new Error("No valid 2025 rows found. Each row needs a numeric PR number and a valid 2025 PR Date. Rows with blank or invalid BDT values are still counted as items.");
       try{localStorage.setItem(MO_COMPARE_2025_KEY,JSON.stringify(imported));}
       catch(storageError){throw new Error("The browser could not save this file's data. Try a smaller Excel file or clear browser storage.");}
-      moSetImportStatus("Loaded "+fmtNum(imported.length)+" 2025 records from "+file.name+". They are saved in this browser and used for comparison.");
+      moSetImportStatus("Loaded "+fmtNum(imported.length)+" 2025 PR line items from "+file.name+". "+fmtNum(missingValueCount)+" item(s) have a blank or invalid Order Value (BDT); they are counted as items with zero value. Saved in this browser.");
       renderMonthlyOrders(true);
       toast("2025 comparison data imported successfully.");
     }catch(err){moSetImportStatus(err.message||"Could not import this workbook.",true);toast("2025 import failed. Check the import message.");}
